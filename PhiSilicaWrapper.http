@@ -1,6 +1,32 @@
 @PhiSilicaWrapper_HostAddress = http://localhost:5158
 
-GET {{PhiSilicaWrapper_HostAddress}}/weatherforecast/
-Accept: application/json
+### Basic Chat Completion
+POST {{PhiSilicaWrapper_HostAddress}}/v1/chat/completions
+Content-Type: application/json
 
-###
+{
+  "model": "phi-silica",
+  "messages": [
+    {
+      "role": "user",
+      "content": "Hello! What model are you based on?"
+    }
+  ]
+}
+
+### Streaming Chat Completion with parameters
+POST {{PhiSilicaWrapper_HostAddress}}/v1/chat/completions
+Content-Type: application/json
+
+{
+  "model": "phi-silica",
+  "stream": true,
+  "temperature": 0.5,
+  "top_p": 0.9,
+  "messages": [
+    {
+      "role": "user",
+      "content": "Write a paragraph about programming."
+    }
+  ]
+}

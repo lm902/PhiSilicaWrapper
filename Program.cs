@@ -5,6 +5,7 @@ using PhiSilicaWrapper;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddOpenApi();
+builder.Services.AddHttpContextAccessor();
 
 builder.Services.AddSingleton<Lazy<Task<LanguageModel>>>(sp => new Lazy<Task<LanguageModel>>(async () => 
 {
@@ -48,25 +49,96 @@ app.MapPost("/v1/chat/completions", async ([FromBody] ChatCompletionRequest req,
         }
         promptString += "<|im_start|>assistant\n";
 
-        var response = await model.GenerateResponseAsync(promptString);
-        
-        var apiResponse = new ChatCompletionResponse
+        if (req.Stream)
         {
-            Model = req.Model,
-            Choices = new List<ChatChoice>
+            var responseStream = app.Services.GetRequiredService<IHttpContextAccessor>().HttpContext!.Response;
+            responseStream.Headers.ContentType = "text/event-stream";
+
+            var channel = System.Threading.Channels.Channel.CreateUnbounded<string>();
+            var asyncOp = model.GenerateResponseAsync(promptString);
+            
+            asyncOp.Progress = (info, progress) =>
             {
-                new ChatChoice
+                channel.Writer.TryWrite(progress);
+            };
+
+            asyncOp.Completed = (info, status) =>
+            {
+                if (status == Windows.Foundation.AsyncStatus.Error)
                 {
-                    Message = new ChatMessage
+                    channel.Writer.Complete(info.ErrorCode);
+                }
+                else
+                {
+                    channel.Writer.Complete();
+                }
+            };
+
+            string previousText = "";
+
+            await foreach (var progressText in channel.Reader.ReadAllAsync())
+            {
+                string deltaText = "";
+                if (progressText.StartsWith(previousText))
+                {
+                    deltaText = progressText.Substring(previousText.Length);
+                }
+                else
+                {
+                    deltaText = progressText;
+                }
+                previousText = progressText;
+
+                if (string.IsNullOrEmpty(deltaText)) continue;
+
+                var chunk = new ChatCompletionChunkResponse
+                {
+                    Model = req.Model ?? "phi-silica",
+                    Choices = new List<ChatChunkChoice>
                     {
-                        Role = "assistant",
-                        Content = response.Text
+                        new ChatChunkChoice
+                        {
+                            Delta = new ChatMessage
+                            {
+                                Role = "assistant",
+                                Content = deltaText
+                            }
+                        }
+                    }
+                };
+
+                await responseStream.WriteAsync($"data: {System.Text.Json.JsonSerializer.Serialize(chunk)}\n\n");
+                await responseStream.Body.FlushAsync();
+            }
+
+            // Send standard SSE closing sequence
+            await responseStream.WriteAsync("data: [DONE]\n\n");
+            await responseStream.Body.FlushAsync();
+            
+            return Results.Empty;
+        }
+        else
+        {
+            var response = await model.GenerateResponseAsync(promptString);
+            
+            var apiResponse = new ChatCompletionResponse
+            {
+                Model = req.Model ?? "phi-silica",
+                Choices = new List<ChatChoice>
+                {
+                    new ChatChoice
+                    {
+                        Message = new ChatMessage
+                        {
+                            Role = "assistant",
+                            Content = response.Text
+                        }
                     }
                 }
-            }
-        };
+            };
 
-        return Results.Ok(apiResponse);
+            return Results.Ok(apiResponse);
+        }
     }
     catch (Exception ex)
     {

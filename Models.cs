@@ -11,10 +11,16 @@ public class ChatCompletionRequest
     public List<ChatMessage> Messages { get; set; } = new();
 
     [JsonPropertyName("temperature")]
-    public double Temperature { get; set; } = 0.7;
+    public double? Temperature { get; set; }
 
     [JsonPropertyName("max_tokens")]
     public int? MaxTokens { get; set; }
+
+    [JsonPropertyName("top_p")]
+    public double? TopP { get; set; }
+
+    [JsonPropertyName("stream")]
+    public bool Stream { get; set; } = false;
 }
 
 public class ChatMessage
@@ -69,4 +75,34 @@ public class UsageInfo
 
     [JsonPropertyName("total_tokens")]
     public int TotalTokens { get; set; } = 0;
+}
+
+public class ChatCompletionChunkResponse
+{
+    [JsonPropertyName("id")]
+    public string Id { get; set; } = $"chatcmpl-{Guid.NewGuid():N}";
+
+    [JsonPropertyName("object")]
+    public string Object { get; set; } = "chat.completion.chunk";
+
+    [JsonPropertyName("created")]
+    public long Created { get; set; } = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+
+    [JsonPropertyName("model")]
+    public string Model { get; set; } = "phi-silica";
+
+    [JsonPropertyName("choices")]
+    public List<ChatChunkChoice> Choices { get; set; } = new();
+}
+
+public class ChatChunkChoice
+{
+    [JsonPropertyName("index")]
+    public int Index { get; set; } = 0;
+
+    [JsonPropertyName("delta")]
+    public ChatMessage Delta { get; set; } = new();
+
+    [JsonPropertyName("finish_reason")]
+    public string? FinishReason { get; set; } = null;
 }
